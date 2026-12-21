@@ -2,6 +2,8 @@
 
 A lightweight, self-hosted sports scoreboard and game information frontend, independent of ESPN. No accounts, ads, analytics, or browser requests to ESPN. Favorites and preferences stay in the browser.
 
+![Alanix Sports scoreboard on desktop](docs/scoreboard.png)
+
 ## Supported leagues
 
 NCAA FBS football, NCAA Division I men's basketball, NFL, NBA.
@@ -48,7 +50,7 @@ The optional `package` overrides the packaged application. The service runs with
 
 ## Data and limitations
 
-The backend uses publicly reachable, unofficial ESPN JSON endpoints. ESPN is not affiliated with this project. Endpoints, coverage, field names and availability may change without notice. All game information is supplied by the provider. Broadcast coverage can be incomplete, and statistics, plays, rankings and probabilities depend on the league and game. Team logos remain the property of their respective owners and are fetched on demand from the provider's image host. Data is cached in memory and does not survive a restart. The app has no separate data feed or archival database.
+The backend uses publicly reachable, unofficial ESPN JSON endpoints. ESPN is not affiliated with this project. Endpoints, coverage, field names and availability may change without notice. All game information is supplied by the provider. Broadcast coverage can be incomplete, and statistics, plays, rankings and probabilities depend on the league and game. Team logos remain the property of their respective owners and are fetched on demand from the provider's image host. Data is cached in memory and does not survive a restart. The app has no separate data feed or archival database. Shot diagrams include only provider coordinates within the half-court region. Football field position is shown only for live plays with valid down, distance and yardage. A game may omit these fields entirely.
 
 ## License
 

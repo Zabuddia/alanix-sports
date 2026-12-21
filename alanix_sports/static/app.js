@@ -50,7 +50,7 @@ const logo = (t) => {
   const url = t?.logo || t?.logos?.[0]?.href;
   return typeof url === "string" && url.startsWith("/api/logo/")
     ? `<img class="teamlogo" src="${esc(url)}" alt="" loading="lazy">`
-    : "";
+    : `<span class="teamlogo" aria-hidden="true"></span>`;
 };
 const key = (l, t) => `${l}:${t?.id}`;
 const star = (l, t) =>
@@ -70,7 +70,7 @@ async function api(path) {
 function stamp(results) {
   const ok = results.filter(Boolean);
   status.textContent = ok.length
-    ? `${ok.some((x) => x.stale) ? "Cached data · " : ""}Updated ${new Date(Math.min(...ok.map((x) => Date.parse(x.updated)))).toLocaleTimeString()}`
+    ? `${ok.some((x) => x.stale) ? "Cached data · " : ""}Updated ${new Date(Math.min(...ok.map((x) => Date.parse(x.updated)))).toLocaleString()}`
     : "";
 }
 function comp(e) {
@@ -95,7 +95,7 @@ function card(e, l) {
       .slice()
       .sort((a, b) => (a.homeAway === "away" ? -1 : 1)),
     sit = c.situation || {};
-  return `<a class="card" href="/game/${l}/${esc(e.id)}"><div class="card-head"><span>${leagues[l]}</span><span class="${type.state === "in" ? "live" : ""}">${text(type.state === "pre" && !type.completed ? when(e.date) : type.shortDetail || type.description)}</span></div>${teams.map((t) => `<div class="teamline">${logo(t.team)}<div class="teamname">${t.curatedRank?.current && t.curatedRank.current <= 25 ? `<span class="muted">${t.curatedRank.current}</span> ` : ""}${text(teamName(t.team))}<small>${text(t.team?.abbreviation)} · ${text(t.homeAway)} ${esc(t.records?.[0]?.summary || "")}${String(sit.possession) === String(t.team?.id) ? " · ● possession" : ""}</small></div><span class="score">${type.state === "pre" ? "" : text(t.score?.displayValue ?? t.score)}</span></div>`).join("")}<div class="broadcast">${esc([broadcasts(c), sit.downDistanceText, c.venue?.fullName].filter(Boolean).join(" · ") || "Broadcast TBD")}</div></a>`;
+  return `<a class="card" href="/game/${l}/${esc(e.id)}"><div class="card-head"><span>${leagues[l]}</span><span class="${type.state === "in" ? "live" : ""}">${text(type.name === "STATUS_SCHEDULED" ? when(e.date) : type.shortDetail || type.description)}</span></div>${teams.map((t) => `<div class="teamline">${logo(t.team)}<div class="teamname">${t.curatedRank?.current && t.curatedRank.current <= 25 ? `<span class="muted">${t.curatedRank.current}</span> ` : ""}${text(teamName(t.team))}<small>${text(t.team?.abbreviation)} · ${text(t.homeAway)} ${esc(t.records?.[0]?.summary || "")}${String(sit.possession) === String(t.team?.id) ? " · ● possession" : ""}</small></div><span class="score">${type.state === "pre" ? "" : text(t.score?.displayValue ?? t.score)}</span></div>`).join("")}<div class="broadcast">${esc([broadcasts(c), sit.downDistanceText, c.venue?.fullName].filter(Boolean).join(" · ") || "Broadcast TBD")}</div></a>`;
 }
 function nav() {
   $("leagues").innerHTML = Object.entries({ all: "All sports", ...leagues })
@@ -154,7 +154,10 @@ async function scores() {
     }
   }
   const f = $("filter").value,
-    conf = $("conference").value;
+    conf =
+      $("conference").value ||
+      sessionStorage.getItem("alanix-conference") ||
+      "";
   $("conference").innerHTML =
     '<option value="">All conferences</option>' +
     [...groups]
@@ -162,6 +165,7 @@ async function scores() {
       .map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`)
       .join("");
   $("conference").value = groups.has(conf) ? conf : "";
+  sessionStorage.setItem("alanix-conference", $("conference").value);
   if (result.every((x) => !x[1])) throw Error("No leagues available");
   let filtered = games.filter(([l, e]) => {
     const c = comp(e),
@@ -244,6 +248,49 @@ function playList(p) {
     )
     .join("");
 }
+function basketballDetails(d, p, teams) {
+  const c = comp(d.header);
+  const live = c.status?.type?.state === "in";
+  const liveRows =
+    live && c.timeoutsAvailable
+      ? teams.map((t) => [
+          teamName(t.team),
+          t.fouls?.teamFoulsCurrent,
+          t.timeoutsRemaining,
+          t.possession === true ? "Yes" : "",
+        ])
+      : [];
+  const shots = p.filter(
+    (x) =>
+      x.shootingPlay &&
+      !String(x.text).toLowerCase().includes("free throw") &&
+      Number.isFinite(x.coordinate?.x) &&
+      Number.isFinite(x.coordinate?.y) &&
+      x.coordinate.x >= 0 &&
+      x.coordinate.x <= 50 &&
+      x.coordinate.y >= 0 &&
+      x.coordinate.y <= 47,
+  );
+  return (
+    (liveRows.length
+      ? `<section class="panel"><h2>Current team situation</h2>${table(["Team", "Period fouls", "Timeouts remaining", "Possession"], liveRows)}</section>`
+      : "") +
+    (c.shotChartAvailable && shots.length
+      ? `<section class="panel"><h2>Shot locations</h2><p class="muted">Provider half-court coordinates · filled: made · hollow: missed</p><div class="grid">${teams
+          .map(
+            (t) =>
+              `<div><h3>${text(teamName(t.team))}</h3><svg class="shot-chart" viewBox="-1 -1 52 49" role="img" aria-label="${esc(teamName(t.team))} shot locations"><rect x="0" y="0" width="50" height="47" fill="none" stroke="currentColor" stroke-width=".3"/><circle cx="25" cy="1" r=".7" fill="none" stroke="currentColor" stroke-width=".25"/>${shots
+                .filter((x) => String(x.team?.id) === String(t.team?.id))
+                .map(
+                  (x) =>
+                    `<circle cx="${x.coordinate.x}" cy="${x.coordinate.y}" r=".65" class="${x.scoringPlay ? "shot-made" : "shot-missed"}"/>`,
+                )
+                .join("")}</svg></div>`,
+          )
+          .join("")}</div></section>`
+      : "")
+  );
+}
 function scoreProgression(p, teams) {
   const samples = p.filter(
     (x) => Number.isFinite(x.homeScore) && Number.isFinite(x.awayScore),
@@ -290,6 +337,7 @@ function probability(d, teams) {
   const home = teams.find((t) => t.homeAway === "home"),
     away = teams.find((t) => t.homeAway === "away");
   if (!p.length) {
+    if (comp(d.header).status?.type?.state !== "pre") return "";
     const predictions = [home, away].map((t) => {
       const entry = [d.predictor?.homeTeam, d.predictor?.awayTeam].find(
         (x) => x && String(x.id) === String(t?.team?.id),
@@ -330,7 +378,7 @@ async function game(l, id) {
       probability(d, ts) +
       (["cfb", "nfl"].includes(l)
         ? fieldPosition(d, p, ts)
-        : scoreProgression(p, ts)) +
+        : scoreProgression(p, ts) + basketballDetails(d, p, ts)) +
       `<section class="panel"><h2>Recent plays</h2>${playList(p.slice(-12).reverse())}</section>` +
       (drive
         ? `<section class="panel"><h2>Drive</h2>${text(drive.description)} · ${text(drive.result)} · ${text(drive.yards)} yards</section>`
@@ -376,7 +424,7 @@ async function game(l, id) {
       )
       .join("")}`;
   return {
-    html: `<a href="/">‹ Scores</a><h1>${text(d.header?.shortName || ts.map((t) => teamName(t.team)).join(" vs "))}</h1><section class="panel"><div class="card-head"><span>${leagues[l]}</span><span>${text(c.status?.type?.shortDetail || when(c.date))}</span></div>${ts.map((t) => `<div class="teamline">${logo(t.team)}<a class="teamname" href="/team/${l}/${esc(t.team?.id)}">${text(teamName(t.team))}</a>${star(l, t.team)}<span class="score">${text(t.score)}</span></div>`).join("")}</section><div class="tabs">${tabs.map((t) => `<button data-tab="${t}" aria-pressed="${selectedTab === t}">${t}</button>`).join("")}</div>${detail}`,
+    html: `<a href="/">‹ Scores</a><h1>${text(d.header?.shortName || ts.map((t) => teamName(t.team)).join(" vs "))}</h1><section class="panel"><div class="card-head"><span>${leagues[l]}</span><span>${text(c.status?.type?.shortDetail || when(c.date))}</span></div>${ts.map((t) => `<div class="teamline">${logo(t.team)}<a class="teamname" href="/team/${l}/${esc(t.team?.id)}">${text(teamName(t.team))}<small>${text(t.homeAway)} ${esc(t.record?.[0]?.summary || "")}</small></a>${star(l, t.team)}<span class="score">${text(t.score)}</span></div>`).join("")}</section><div class="tabs">${tabs.map((t) => `<button data-tab="${t}" aria-pressed="${selectedTab === t}">${t}</button>`).join("")}</div>${detail}`,
     results: [r],
     live: c.status?.type?.state === "in",
     plays: p,
@@ -394,7 +442,12 @@ async function directory() {
     rs = await Promise.all(
       list.map(async (l) => {
         try {
-          return [l, await api(`${l}/${view}`)];
+          return [
+            l,
+            await api(
+              `${l}/${view === "teams" && l === "cfb" ? "standings" : view}`,
+            ),
+          ];
         } catch {
           return [l, null];
         }
@@ -406,17 +459,34 @@ async function directory() {
       view
     ] +
     "</h1>";
+  if (!list.length)
+    html += `<p class="panel">College rankings are available for college leagues.</p>`;
   if (view === "teams")
     html +=
       '<input id="search" placeholder="Search teams" aria-label="Search teams">';
   for (const [l, r] of rs) {
-    if (!r) continue;
+    if (!r) {
+      html += `<p class="panel">${leagues[l]} data is temporarily unavailable.</p>`;
+      continue;
+    }
     let d = r.data;
     html += `<h2>${leagues[l]}</h2>`;
     if (view === "teams") {
-      const teams = arr(d.sports?.[0]?.leagues?.[0]?.teams)
+      const entries = (group) =>
+        arr(group.standings?.entries).length
+          ? arr(group.standings.entries)
+          : arr(group.children).flatMap(entries);
+      const teams = (
+        l === "cfb" ? entries(d) : arr(d.sports?.[0]?.leagues?.[0]?.teams)
+      )
         .map((x) => x.team)
-        .filter(Boolean);
+        .filter(Boolean)
+        .sort(
+          (a, b) =>
+            Number(favorites.has(key(l, b))) -
+              Number(favorites.has(key(l, a))) ||
+            String(a.displayName).localeCompare(String(b.displayName)),
+        );
       html +=
         '<div class="grid">' +
         teams
@@ -463,7 +533,7 @@ async function team(l, id) {
   const r = await api(`${l}/team/${id}`),
     d = r.data;
   return {
-    html: `<a href="/">‹ Scores</a><h1>${logo(d.team)} ${text(d.team?.displayName)} ${star(l, d.team)}</h1><h2>Schedule</h2><div class="grid">${arr(
+    html: `<a href="/">‹ Scores</a><h1>${logo(d.team)} ${text(d.team?.displayName)} ${star(l, d.team)}</h1><p class="muted">${[d.team?.recordSummary, d.team?.standingSummary, d.team?.seasonSummary].filter(Boolean).map(esc).join(" · ")}</p><h2>Schedule</h2><div class="grid">${arr(
       d.events,
     )
       .map((e) => card(e, l))
@@ -472,6 +542,8 @@ async function team(l, id) {
   };
 }
 async function render() {
+  sessionStorage.setItem("alanix-date", $("date").value);
+  sessionStorage.setItem("alanix-week", $("week").checked);
   clearTimeout(timer);
   const seq = ++generation;
   nav();
@@ -536,7 +608,9 @@ async function render() {
     if (!document.hidden) timer = setTimeout(render, 60000);
   }
 }
-$("date").value = localDate(new Date());
+$("date").value =
+  sessionStorage.getItem("alanix-date") || localDate(new Date());
+$("week").checked = sessionStorage.getItem("alanix-week") === "true";
 $("filter").value = prefs.filter || "all";
 $("theme").value = prefs.theme || "system";
 document.documentElement.dataset.theme = $("theme").value;
@@ -562,6 +636,8 @@ $("next").onclick = () => {
 for (const id of ["date", "filter", "conference", "week"])
   $(id).onchange = () => {
     prefs.filter = $("filter").value;
+    if (id === "conference")
+      sessionStorage.setItem("alanix-conference", $("conference").value);
     save();
     render();
   };
