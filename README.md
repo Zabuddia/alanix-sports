@@ -52,6 +52,18 @@ The optional `package` overrides the packaged application. The service runs with
 
 The backend uses publicly reachable, unofficial ESPN JSON endpoints. ESPN is not affiliated with this project. Endpoints, coverage, field names and availability may change without notice. All game information is supplied by the provider. Broadcast coverage can be incomplete, and statistics, plays, rankings and probabilities depend on the league and game. Team logos remain the property of their respective owners and are fetched on demand from the provider's image host. Data is cached in memory and does not survive a restart. The app has no separate data feed or archival database. Shot diagrams include only provider coordinates within the half-court region. Football field position is shown only for live plays with valid down, distance and yardage. A game may omit these fields entirely.
 
+## Development philosophy
+
+- Favor simplicity, modularity, declarative configuration, reproducibility, robustness and long-term maintainability. Follow KISS, DRY and YAGNI.
+- Reuse mature FOSS projects and the standard library instead of reinventing them. Keep custom code, dependencies, abstractions and configuration options to a minimum.
+- Readable code beats an artificially low line count.
+- Preserve privacy and software freedom. The application must not depend on any personal infrastructure.
+- Keep Nix packaging and deployment declarative.
+- Handle upstream API failures gracefully.
+- Make small, focused, tested changes. Avoid unrelated refactoring and speculative features.
+
+Coding agents should also read [AGENTS.md](AGENTS.md).
+
 ## License
 
 AGPL-3.0-only, see LICENSE. The license covers the application code, not third-party sports data or team marks.
