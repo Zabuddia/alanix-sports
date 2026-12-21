@@ -35,7 +35,9 @@ async def headers(request, call_next):
     response.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['X-Content-Type-Options'] = 'nosniff'
-    if request.url.path.startswith('/api/') and not request.url.path.startswith('/api/logo/'):
+    path = request.url.path
+    if path.startswith('/static/') or (path.startswith('/api/') and not path.startswith('/api/logo/')):
+        # Nix store assets have epoch timestamps; prevent long heuristic browser caches.
         response.headers['Cache-Control'] = 'no-store'
     return response
 

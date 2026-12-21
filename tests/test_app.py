@@ -8,6 +8,7 @@ import asyncio
 def test_routes():
     with TestClient(app) as client:
         assert client.get('/health').json() == {'status': 'ok'}
+        assert client.get('/static/app.js').headers['Cache-Control'] == 'no-store'
         assert client.get('/game/nfl/123').status_code == 200
         assert client.get('/api/unknown/scoreboard?start=2026-01-01').status_code == 404
         assert client.get('/api/nfl/scoreboard?start=2026-01-01&end=2026-02-01').status_code == 400
