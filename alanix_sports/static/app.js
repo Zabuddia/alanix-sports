@@ -324,7 +324,13 @@ const weekly = () =>
   section === "schedule" ||
   section === "tv" ||
   ($("week").checked && football(league));
-// Events whose local start date falls within [start, end], in start order.
+// Live games first, then upcoming, then finished; start order within each.
+const STATE_ORDER = { in: 0, pre: 1, post: 2 };
+const stateRank = (e) => STATE_ORDER[comp(e).status?.type?.state] ?? 1;
+const byState = (a, b) =>
+  stateRank(a) - stateRank(b) || String(a.date).localeCompare(String(b.date));
+const byDay = (days) => [...days].sort(([a], [b]) => a.localeCompare(b));
+// Events whose local start date falls within [start, end], live games first.
 async function events(start, end) {
   const r = await api(
     `${league}/scoreboard?start=${day(start, -1)}&end=${day(end, 1)}`,
@@ -334,7 +340,7 @@ async function events(start, end) {
       const d = localDate(new Date(e.date));
       return d >= start && d <= end;
     })
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    .sort(byState);
   return [r, list];
 }
 async function conferences() {
@@ -424,9 +430,7 @@ async function schedule() {
     days.set(d, [...(days.get(d) || []), e]);
   }
   return {
-    html: `<h1>Schedule</h1><p class="muted">${dateTitle(start)} – ${dateTitle(end)}</p>${[
-      ...days,
-    ]
+    html: `<h1>Schedule</h1><p class="muted">${dateTitle(start)} – ${dateTitle(end)}</p>${byDay(days)
       .map(
         ([d, list]) =>
           `<section class="panel"><h2>${dateTitle(d)}</h2>${table(["Matchup", "Time / Result", "TV", "Venue"], list.map((e) => matchup(e, league)), "schedule")}</section>`,
@@ -460,17 +464,11 @@ async function antenna() {
       }),
     )
     .filter((g) => g.net && g.d >= start && g.d <= end)
-    .sort(
-      (a, b) =>
-        String(a.e.date).localeCompare(String(b.e.date)) ||
-        a.net.localeCompare(b.net),
-    );
+    .sort((a, b) => byState(a.e, b.e) || a.net.localeCompare(b.net));
   const days = new Map();
   for (const g of games) days.set(g.d, [...(days.get(g.d) || []), g]);
   return {
-    html: `<h1>On antenna TV</h1><p class="muted">Games on ABC, CBS, FOX and NBC from ${dateTitle(start)} to ${dateTitle(end)}.</p>${[
-      ...days,
-    ]
+    html: `<h1>On antenna TV</h1><p class="muted">Games on ABC, CBS, FOX and NBC from ${dateTitle(start)} to ${dateTitle(end)}.</p>${byDay(days)
       .map(
         ([d, list]) =>
           `<section class="panel"><h2>${dateTitle(d)}</h2>${table(
