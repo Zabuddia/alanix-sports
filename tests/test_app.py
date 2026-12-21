@@ -37,3 +37,20 @@ def test_cache():
         finally:
             await provider.client.aclose()
     asyncio.run(run())
+
+
+def test_malformed_scoreboard():
+    async def run():
+        provider = Provider()
+        await provider.client.aclose()
+        provider.client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={'error': 'bad data'})))
+        try:
+            try:
+                await provider.get('https://example.org/scoreboard?dates=20260101')
+            except ValueError:
+                assert not provider.cache
+            else:
+                raise AssertionError('Malformed response was accepted')
+        finally:
+            await provider.client.aclose()
+    asyncio.run(run())

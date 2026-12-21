@@ -244,6 +244,42 @@ function playList(p) {
     )
     .join("");
 }
+function scoreProgression(p, teams) {
+  const samples = p.filter(
+    (x) => Number.isFinite(x.homeScore) && Number.isFinite(x.awayScore),
+  );
+  if (samples.length < 2) return "";
+  const max = Math.max(
+    1,
+    ...samples.map((x) => Math.max(x.homeScore, x.awayScore)),
+  );
+  const points = (side) =>
+    samples
+      .map(
+        (x, i) =>
+          `${(i * 300) / (samples.length - 1)},${100 - (x[side] * 100) / max}`,
+      )
+      .join(" ");
+  return `<section class="panel"><h2>Score progression</h2><svg class="chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Score progression by play"><polyline points="${points("homeScore")}"/><polyline class="away-line" points="${points("awayScore")}"/></svg><p class="muted">${text(teamName(teams.find((t) => t.homeAway === "home")?.team))} (solid) · ${text(teamName(teams.find((t) => t.homeAway === "away")?.team))} (dashed)</p></section>`;
+}
+function fieldPosition(d, p, teams) {
+  const pos = p.at(-1)?.end;
+  if (
+    comp(d.header).status?.type?.state !== "in" ||
+    !pos ||
+    ![1, 2, 3, 4].includes(pos.down) ||
+    !Number.isFinite(pos.yardsToEndzone) ||
+    pos.yardsToEndzone < 0 ||
+    pos.yardsToEndzone > 100 ||
+    !Number.isFinite(pos.distance) ||
+    pos.distance < 0
+  )
+    return "";
+  const ball = 100 - pos.yardsToEndzone;
+  const marker = Math.min(100, ball + pos.distance);
+  const team = teams.find((t) => String(t.team?.id) === String(pos.team?.id));
+  return `<section class="panel"><h2>Field position</h2><p>${text(teamName(team?.team))} · Down ${pos.down} &amp; ${pos.distance} · ${pos.yardsToEndzone} yards to goal</p><svg class="field-chart" viewBox="0 0 120 36" role="img" aria-label="Ball position relative to offensive goal"><rect width="120" height="36" rx="2" fill="#226844"/>${Array.from({ length: 11 }, (_, i) => `<line x1="${10 + i * 10}" y1="0" x2="${10 + i * 10}" y2="36" stroke="#bad9bb" stroke-width=".4"/>`).join("")}<line x1="${10 + marker}" y1="0" x2="${10 + marker}" y2="36" stroke="#f5d35c" stroke-width="1.2"/><line x1="${10 + ball}" y1="0" x2="${10 + ball}" y2="36" stroke="white" stroke-width="1.2"/><circle cx="${10 + ball}" cy="18" r="2" fill="white"/></svg><p class="muted">White: ball · Yellow: first down · Offense moves right</p></section>`;
+}
 function probability(d, teams) {
   const p = arr(d.winprobability).filter(
     (x) =>
@@ -253,11 +289,21 @@ function probability(d, teams) {
   );
   const home = teams.find((t) => t.homeAway === "home"),
     away = teams.find((t) => t.homeAway === "away");
-  if (!p.length) return "";
+  if (!p.length) {
+    const predictions = [home, away].map((t) => {
+      const entry = [d.predictor?.homeTeam, d.predictor?.awayTeam].find(
+        (x) => x && String(x.id) === String(t?.team?.id),
+      );
+      return [t, Number(entry?.gameProjection)];
+    });
+    if (!predictions.every(([, n]) => Number.isFinite(n) && n >= 0 && n <= 100))
+      return "";
+    return `<section class="panel"><h2>Pregame matchup predictor</h2><p>${predictions.map(([t, n]) => `${text(teamName(t.team))} ${n}%`).join(" · ")}</p></section>`;
+  }
   const last = p.at(-1),
     h = last.homeWinPercentage,
     a = 1 - h - (last.tiePercentage || 0);
-  return `<section class="panel"><h2>Win probability</h2><p>${text(teamName(home?.team))} ${Math.round(h * 100)}% · ${text(teamName(away?.team))} ${Math.round(a * 100)}%${last.tiePercentage ? " · Tie " + Math.round(last.tiePercentage * 100) + "%" : ""}</p><svg class="chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Historical home team win probability"><line x1="0" y1="50" x2="300" y2="50"/><polyline points="${p.map((x, i) => `${(i * 300) / Math.max(1, p.length - 1)},${100 - x.homeWinPercentage * 100}`).join(" ")}"/></svg><p class="muted">Home team probability · 0–100% · chronological provider samples</p></section>`;
+  return `<section class="panel"><h2>${comp(d.header).status?.type?.state === "post" ? "Final win probability history" : "Live win probability"}</h2><p>${text(teamName(home?.team))} ${Math.round(h * 100)}% · ${text(teamName(away?.team))} ${Math.round(a * 100)}%${last.tiePercentage ? " · Tie " + Math.round(last.tiePercentage * 100) + "%" : ""}</p><svg class="chart" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Historical home team win probability"><line x1="0" y1="50" x2="300" y2="50"/><polyline points="${p.map((x, i) => `${(i * 300) / Math.max(1, p.length - 1)},${100 - x.homeWinPercentage * 100}`).join(" ")}"/></svg><p class="muted">Home team probability · 0–100% · chronological provider samples</p></section>`;
 }
 async function game(l, id) {
   const r = await api(`${l}/game/${id}`),
@@ -282,14 +328,17 @@ async function game(l, id) {
     const drive = d.drives?.current || arr(d.drives?.previous).at(-1);
     detail =
       probability(d, ts) +
+      (["cfb", "nfl"].includes(l)
+        ? fieldPosition(d, p, ts)
+        : scoreProgression(p, ts)) +
       `<section class="panel"><h2>Recent plays</h2>${playList(p.slice(-12).reverse())}</section>` +
       (drive
         ? `<section class="panel"><h2>Drive</h2>${text(drive.description)} · ${text(drive.result)} · ${text(drive.yards)} yards</section>`
         : "");
   } else
     detail = `<section class="panel"><h2>Game information</h2><p>${text(d.gameInfo?.venue?.fullName)} ${esc(d.gameInfo?.attendance ? " · Attendance " + d.gameInfo.attendance : "")}</p><p>${esc(
-      arr(d.broadcasts)
-        .map((b) => b.media?.shortName || b.name)
+      [...arr(d.broadcasts), ...arr(c.broadcasts)]
+        .map((b) => b.media?.shortName || b.name || b.station)
         .filter(Boolean)
         .join(" · "),
     )}</p>${table(

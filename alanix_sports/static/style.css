@@ -304,27 +304,6 @@ footer {
   color: var(--muted);
   font-size: 12px;
 }
-.field {
-  position: relative;
-  height: 72px;
-  background: repeating-linear-gradient(
-    90deg,
-    #226844 0%,
-    #226844 9.8%,
-    #bad9bb 10%
-  );
-  border: 2px solid #e4eee4;
-  border-radius: 5px;
-}
-.field span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-left: 3px solid #ffd95b;
-}
-.field .ball {
-  border-color: white;
-}
 .hidden,
 [hidden] {
   display: none !important;
@@ -361,5 +340,23 @@ footer {
   }
   .score {
     font-size: 22px;
+  }
+}
+.toolbar select {
+  max-width: 100%;
+  min-width: 0;
+}
+.field-chart {
+  width: 100%;
+  max-height: 160px;
+}
+.chart .away-line {
+  stroke: var(--live);
+  stroke-dasharray: 4 3;
+}
+@media (max-width: 600px) {
+  #conference {
+    flex: 1;
+    max-width: 100%;
   }
 }
