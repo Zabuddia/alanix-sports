@@ -1,7 +1,8 @@
 import argparse
+import asyncio
 import re
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -60,9 +61,16 @@ async def scoreboard(league: str, start: date, end: date | None = None):
     end = end or start
     if not 0 <= (end - start).days <= 8:
         raise HTTPException(400, 'Date range must be at most nine days')
-    dates = start.strftime('%Y%m%d') + '-' + end.strftime('%Y%m%d')
     group = LEAGUES[league][2]
-    return await data(league, 'scoreboard', f'?dates={dates}&limit=1000' + (f'&groups={group}' if group else ''))
+    async def daily(day):
+        query = f'?dates={day:%Y%m%d}&limit=1000' + (f'&groups={group}' if group else '')
+        return await data(league, 'scoreboard', query)
+    results = await asyncio.gather(*(daily(start + timedelta(days=i)) for i in range((end - start).days + 1)))
+    events = {str(event['id']): event for result in results for event in result['data'].get('events', [])
+              if isinstance(event, dict) and 'id' in event}
+    return {'data': {'events': list(events.values())},
+            'updated': min(result['updated'] for result in results),
+            'stale': any(result['stale'] for result in results)}
 
 
 @app.get('/api/{league}/game/{event}')
