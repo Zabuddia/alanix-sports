@@ -1,0 +1,80 @@
+"""ESPN transport and bounded, coalescing in-memory cache."""
+import asyncio
+import time
+from collections import OrderedDict
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+
+import httpx
+
+LEAGUES = {
+    'cfb': ('football/college-football', 'College football', '80'),
+    'cbb': ('basketball/mens-college-basketball', 'College basketball', '50'),
+    'nfl': ('football/nfl', 'NFL', None),
+    'nba': ('basketball/nba', 'NBA', None),
+}
+BASE = 'https://site.api.espn.com/apis/site/v2/sports/'
+ASSETS = 'https://a.espncdn.com'
+
+
+class Provider:
+    def __init__(self):
+        self.client = httpx.AsyncClient(timeout=12, follow_redirects=False, limits=httpx.Limits(max_connections=12))
+        self.cache = OrderedDict()
+        self.pending = {}
+        self.limit = asyncio.Semaphore(8)
+
+    async def get(self, url, ttl=25, asset=False):
+        now = time.time()
+        cached = self.cache.get(url)
+        if cached and now < cached[0] + ttl:
+            return cached[1], cached[0], False
+        if url not in self.pending:
+            self.pending[url] = asyncio.create_task(self.fetch(url, cached, asset))
+        return await asyncio.shield(self.pending[url])
+
+    async def fetch(self, url, cached, asset):
+        try:
+            async with self.limit:
+                response = await self.client.get(url)
+                response.raise_for_status()
+                if asset:
+                    kind = response.headers.get('content-type', '').split(';')[0]
+                    if kind not in ('image/png', 'image/jpeg', 'image/webp', 'image/gif') or len(response.content) > 2_000_000:
+                        raise ValueError('Unexpected image')
+                    value = (response.content, kind)
+                else:
+                    value = response.json()
+                    if not isinstance(value, dict):
+                        raise ValueError('Unexpected provider response')
+                    value = clean(value)
+            stamp = time.time()
+            self.cache[url] = (stamp, value)
+            self.cache.move_to_end(url)
+            while len(self.cache) > 384:
+                self.cache.popitem(last=False)
+            return value, stamp, False
+        except (httpx.HTTPError, ValueError):
+            if cached:
+                return cached[1], cached[0], True
+            raise
+        finally:
+            self.pending.pop(url, None)
+
+    async def data(self, league, endpoint, query='', ttl=25):
+        path = LEAGUES[league][0]
+        base = BASE.replace('/site/v2/', '/v2/') if endpoint == 'standings' else BASE
+        value, stamp, stale = await self.get(f'{base}{path}/{endpoint}{query}', ttl)
+        return {'data': value, 'updated': datetime.fromtimestamp(stamp, timezone.utc).isoformat(), 'stale': stale}
+
+
+def clean(value):
+    """Strip betting payloads and rewrite trusted logo URLs to local assets."""
+    if isinstance(value, list):
+        return [clean(item) for item in value]
+    if isinstance(value, dict):
+        return {key: clean(item) for key, item in value.items()
+                if key.lower() not in {'odds', 'pickcenter', 'againstthespread', 'links', 'videos', 'advertisements', 'article', 'news'}}
+    if isinstance(value, str) and value.startswith(ASSETS + '/i/teamlogos/'):
+        return '/api/logo' + urlsplit(value).path
+    return value

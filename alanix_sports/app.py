@@ -1,0 +1,125 @@
+import argparse
+import re
+from contextlib import asynccontextmanager
+from datetime import date
+from pathlib import Path
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from .provider import ASSETS, LEAGUES, Provider
+
+STATIC = Path(__file__).parent / 'static'
+
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.provider = Provider()
+    try:
+        yield
+    finally:
+        await app.state.provider.client.aclose()
+
+
+app = FastAPI(title='Alanix Sports', lifespan=lifespan, docs_url=None, redoc_url=None)
+app.mount('/static', StaticFiles(directory=STATIC), name='static')
+
+
+@app.middleware('http')
+async def headers(request, call_next):
+    response = await call_next(request)
+    response.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    if request.url.path.startswith('/api/') and not request.url.path.startswith('/api/logo/'):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.get('/health')
+async def health():
+    return {'status': 'ok'}
+
+
+async def data(league, endpoint, query='', ttl=25):
+    if league not in LEAGUES:
+        raise HTTPException(404, 'Unknown league')
+    try:
+        return await app.state.provider.data(league, endpoint, query, ttl)
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, 'Sports data temporarily unavailable')
+
+
+@app.get('/api/{league}/scoreboard')
+async def scoreboard(league: str, start: date, end: date | None = None):
+    if league not in LEAGUES:
+        raise HTTPException(404, 'Unknown league')
+    end = end or start
+    if not 0 <= (end - start).days <= 8:
+        raise HTTPException(400, 'Date range must be at most nine days')
+    dates = start.strftime('%Y%m%d') + '-' + end.strftime('%Y%m%d')
+    group = LEAGUES[league][2]
+    return await data(league, 'scoreboard', f'?dates={dates}&limit=1000' + (f'&groups={group}' if group else ''))
+
+
+@app.get('/api/{league}/game/{event}')
+async def game(league: str, event: int):
+    return await data(league, 'summary', f'?event={event}')
+
+
+@app.get('/api/{league}/teams')
+async def teams(league: str):
+    return await data(league, 'teams', '?limit=1000', 3600)
+
+
+@app.get('/api/{league}/team/{team}')
+async def team_schedule(league: str, team: int):
+    return await data(league, f'teams/{team}/schedule', '', 300)
+
+
+@app.get('/api/{league}/rankings')
+async def rankings(league: str):
+    return await data(league, 'rankings', '', 1800)
+
+
+@app.get('/api/{league}/standings')
+async def standings(league: str):
+    return await data(league, 'standings', '', 300)
+
+
+@app.get('/api/logo/{path:path}')
+async def logo(path: str):
+    if not re.fullmatch(r'i/teamlogos/[a-zA-Z0-9_/-]+\.(png|jpg|webp|gif)', path):
+        raise HTTPException(404)
+    try:
+        (body, kind), _, _ = await app.state.provider.get(f'{ASSETS}/{path}', 86400, asset=True)
+        return Response(body, media_type=kind, headers={'Cache-Control': 'public, max-age=86400'})
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(404)
+
+
+@app.get('/sw.js')
+async def worker():
+    return FileResponse(STATIC / 'sw.js', media_type='application/javascript', headers={'Cache-Control': 'no-cache'})
+
+
+@app.get('/')
+@app.get('/game/{league}/{event}')
+@app.get('/team/{league}/{team}')
+async def index():
+    return FileResponse(STATIC / 'index.html', headers={'Cache-Control': 'no-cache'})
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=8585)
+    args = parser.parse_args()
+    uvicorn.run(app, host=args.host, port=args.port, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

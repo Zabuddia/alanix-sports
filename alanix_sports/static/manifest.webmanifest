@@ -1,0 +1,16 @@
+{
+  "name": "Alanix Sports",
+  "short_name": "Alanix Sports",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#152b29",
+  "theme_color": "#152b29",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

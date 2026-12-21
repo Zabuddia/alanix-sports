@@ -1,0 +1,55 @@
+# Alanix Sports
+
+A lightweight, self-hosted sports scoreboard and game information frontend, independent of ESPN. No accounts, ads, analytics, or browser requests to ESPN. Favorites and preferences stay in the browser.
+
+## Supported leagues
+
+NCAA FBS football, NCAA Division I men's basketball, NFL, NBA.
+
+Browse scores by local date, game details, available player and team statistics, broadcasts, play-by-play, win probability history, team schedules, standings and college rankings. Live data refreshes while the page is visible. The application uses a bounded in-memory cache and can show cached data during an upstream error. The offline PWA shell deliberately does not cache score API responses.
+
+## Run with Nix
+
+```sh
+nix run .
+nix develop
+python -m pytest
+```
+
+Open http://localhost:8585. To change the listener, use `nix run . -- --host 127.0.0.1 --port 8080`.
+
+## Other Linux distributions
+
+With Python 3.11 or later, from the project directory:
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+pip install .
+alanix-sports
+```
+
+For development, `pip install -e . pytest` and `python -m pytest`.
+
+## NixOS
+
+Add the project's flake as an input and import `inputs.alanix-sports.nixosModules.default` in your NixOS configuration.
+
+```nix
+services.alanix-sports = {
+  enable = true;
+  host = "127.0.0.1";
+  port = 8585;
+  openFirewall = false;
+};
+```
+
+The optional `package` overrides the packaged application. The service runs with a dynamic unprivileged user and writes logs to journald. Use a trusted private network or reverse proxy; HTTPS enables browser PWA installation on remote hosts. `/health` checks application liveness.
+
+## Data and limitations
+
+The backend uses publicly reachable, unofficial ESPN JSON endpoints. ESPN is not affiliated with this project. Endpoints, coverage, field names and availability may change without notice. All game information is supplied by the provider. Broadcast coverage can be incomplete, and statistics, plays, rankings and probabilities depend on the league and game. Team logos remain the property of their respective owners and are fetched on demand from the provider's image host. Data is cached in memory and does not survive a restart. The app has no separate data feed or archival database.
+
+## License
+
+AGPL-3.0-only, see LICENSE. The license covers the application code, not third-party sports data or team marks.

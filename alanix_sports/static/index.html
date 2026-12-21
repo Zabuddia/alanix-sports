@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#152b29" />
+    <title>Alanix Sports</title>
+    <link rel="icon" href="/static/icon.svg" />
+    <link rel="manifest" href="/static/manifest.webmanifest" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"
+        ><img src="/static/icon.svg" alt="" />Alanix <strong>Sports</strong></a
+      >
+      <nav aria-label="Main navigation">
+        <button data-view="scores">Scores</button
+        ><button data-view="teams">Teams</button
+        ><button data-view="standings">Standings</button
+        ><button data-view="rankings">Rankings</button>
+      </nav>
+      <select id="theme" aria-label="Color theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </header>
+    <main>
+      <section id="controls">
+        <div id="leagues" class="tabs" aria-label="Leagues"></div>
+        <div id="dates" class="toolbar">
+          <button id="prev" aria-label="Previous date">‹</button
+          ><input id="date" type="date" aria-label="Game date" /><button
+            id="next"
+            aria-label="Next date"
+          >
+            ›</button
+          ><button data-day="-1">Yesterday</button
+          ><button data-day="0">Today</button
+          ><button data-day="1">Tomorrow</button
+          ><label><input type="checkbox" id="week" /> Week</label>
+        </div>
+        <div id="filters" class="toolbar">
+          <select id="filter" aria-label="Game filter">
+            <option value="all">All games</option>
+            <option value="in">Live</option>
+            <option value="pre">Upcoming</option>
+            <option value="post">Completed</option>
+            <option value="favorites">Favorites</option>
+            <option value="top">Top 25</option></select
+          ><select id="conference" aria-label="Conference">
+            <option value="">All conferences</option>
+          </select>
+        </div>
+      </section>
+      <div id="status" role="status"></div>
+      <div id="content" aria-live="off"></div>
+    </main>
+    <footer>Alanix Sports · Unofficial sports data from ESPN</footer>
+  </body>
+</html>
