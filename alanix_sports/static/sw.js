@@ -1,4 +1,4 @@
-const CACHE = "alanix-shell-v1";
+const CACHE = "alanix-shell-v2";
 const shell = [
   "/",
   "/static/style.css",

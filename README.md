@@ -8,7 +8,7 @@ A lightweight, self-hosted sports scoreboard and game information frontend, inde
 
 NCAA FBS football, NCAA Division I men's basketball, NFL, NBA.
 
-Browse scores by local date, game details, available player and team statistics, broadcasts, play-by-play, win probability history, team schedules, standings and college rankings. Live data refreshes while the page is visible. The application uses a bounded in-memory cache and can show cached data during an upstream error. The offline PWA shell deliberately does not cache score API responses.
+Each league has its own Home, Scores, Schedule, Standings, Stats and Teams pages, plus Rankings for college. Home shows today's games, favorite teams, a standings or rankings snapshot and stat leaders. Standings can be grouped by league, conference or division and sorted by any column. Stats shows category leaders and sortable player tables. Game pages show box scores, team statistics, broadcasts, play-by-play, win probability history, injuries and, for football, a drive chart; before kickoff or tip-off they show a preview with season statistics, recent results and the season series. Team pages show schedules, rosters, team statistics, leaders and injuries. Player pages show a bio, season and career statistics, a game log with a game-by-game chart, and splits. An On TV page lists the coming week's games on ABC, CBS, FOX and NBC across all leagues. Live data refreshes while the page is visible. The application uses a bounded in-memory cache and can show cached data during an upstream error. The offline PWA shell deliberately does not cache score API responses.
 
 ## Run with Nix
 
@@ -50,7 +50,7 @@ The optional `package` overrides the packaged application. The service runs with
 
 ## Data and limitations
 
-The backend uses publicly reachable, unofficial ESPN JSON endpoints. ESPN is not affiliated with this project. Endpoints, coverage, field names and availability may change without notice. All game information is supplied by the provider. Broadcast coverage can be incomplete, and statistics, plays, rankings and probabilities depend on the league and game. Team logos remain the property of their respective owners and are fetched on demand from the provider's image host. Data is cached in memory and does not survive a restart. The app has no separate data feed or archival database. Shot diagrams include only provider coordinates within the half-court region. Football field position is shown only for live plays with valid down, distance and yardage. A game may omit these fields entirely.
+The backend uses publicly reachable, unofficial ESPN JSON endpoints. ESPN is not affiliated with this project. Endpoints, coverage, field names and availability may change without notice. All game information is supplied by the provider. Broadcast coverage can be incomplete, and statistics, plays, rankings and probabilities depend on the league and game. Team logos and player headshots remain the property of their respective owners and are fetched on demand through the backend from the provider's image host. Data is cached in memory and does not survive a restart. The app has no separate data feed or archival database. Shot diagrams include only provider coordinates within the half-court region. Football field position is shown only for live plays with valid down, distance and yardage. A game may omit these fields entirely.
 
 ## Development philosophy
 

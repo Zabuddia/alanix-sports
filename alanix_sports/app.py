@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -47,11 +47,11 @@ async def health():
     return {'status': 'ok'}
 
 
-async def data(league, endpoint, query='', ttl=25):
+async def data(league, endpoint, query='', ttl=25, api='site/v2'):
     if league not in LEAGUES:
         raise HTTPException(404, 'Unknown league')
     try:
-        return await app.state.provider.data(league, endpoint, query, ttl)
+        return await app.state.provider.data(league, endpoint, query, ttl, api)
     except (httpx.HTTPError, ValueError):
         raise HTTPException(503, 'Sports data temporarily unavailable')
 
@@ -90,19 +90,55 @@ async def team_schedule(league: str, team: int):
     return await data(league, f'teams/{team}/schedule', '', 300)
 
 
+TEAM_PARTS = {'info': '', 'roster': '/roster', 'statistics': '/statistics', 'leaders': '/athletes/statistics'}
+
+
+@app.get('/api/{league}/team/{team}/{part}')
+async def team_part(league: str, team: int, part: str):
+    if part not in TEAM_PARTS:
+        raise HTTPException(404)
+    return await data(league, f'teams/{team}{TEAM_PARTS[part]}', '', 600)
+
+
+ATHLETE_PARTS = {'bio': '', 'stats': '/stats', 'gamelog': '/gamelog', 'splits': '/splits'}
+
+
+@app.get('/api/{league}/athlete/{athlete}/{part}')
+async def athlete(league: str, athlete: int, part: str):
+    if part not in ATHLETE_PARTS:
+        raise HTTPException(404)
+    return await data(league, f'athletes/{athlete}{ATHLETE_PARTS[part]}', '', 600, 'common/v3')
+
+
+@app.get('/api/{league}/injuries')
+async def injuries(league: str):
+    return await data(league, 'injuries', '', 600)
+
+
 @app.get('/api/{league}/rankings')
 async def rankings(league: str):
     return await data(league, 'rankings', '', 1800)
 
 
 @app.get('/api/{league}/standings')
-async def standings(league: str):
-    return await data(league, 'standings', '', 300)
+async def standings(league: str, level: int | None = Query(None, ge=1, le=3)):
+    return await data(league, 'standings', f'?level={level}' if level else '', 300, 'v2')
+
+
+@app.get('/api/{league}/leaders')
+async def leaders(league: str):
+    return await data(league, 'leaders', '', 1800, 'site/v3')
+
+
+@app.get('/api/{league}/stats')
+async def player_stats(league: str, sort: str = Query(..., pattern=r'^[a-zA-Z]+\.[a-zA-Z0-9_]+:(asc|desc)$'),
+                       page: int = Query(1, ge=1, le=200)):
+    return await data(league, 'statistics/byathlete', f'?limit=50&page={page}&sort={sort}', 1800, 'common/v3')
 
 
 @app.get('/api/logo/{path:path}')
 async def logo(path: str):
-    if not re.fullmatch(r'i/teamlogos/[a-zA-Z0-9_/-]+\.(png|jpg|webp|gif)', path):
+    if not re.fullmatch(r'i/(teamlogos|headshots)/[a-zA-Z0-9_/-]+\.(png|jpg|webp|gif)', path):
         raise HTTPException(404)
     try:
         (body, kind), _, _ = await app.state.provider.get(f'{ASSETS}/{path}', 86400, asset=True)
@@ -116,11 +152,30 @@ async def worker():
     return FileResponse(STATIC / 'sw.js', media_type='application/javascript', headers={'Cache-Control': 'no-cache'})
 
 
+SECTIONS = {'', 'scores', 'schedule', 'standings', 'stats', 'teams', 'rankings'}
+
+
 @app.get('/')
-@app.get('/game/{league}/{event}')
-@app.get('/team/{league}/{team}')
+@app.get('/tv')
 async def index():
     return FileResponse(STATIC / 'index.html', headers={'Cache-Control': 'no-cache'})
+
+
+@app.get('/game/{league}/{id}')
+@app.get('/team/{league}/{id}')
+@app.get('/player/{league}/{id}')
+async def detail_page(league: str, id: int):
+    if league not in LEAGUES or id <= 0:
+        raise HTTPException(404)
+    return await index()
+
+
+@app.get('/{league}')
+@app.get('/{league}/{section}')
+async def league_page(league: str, section: str = ''):
+    if league not in LEAGUES or section not in SECTIONS or (section == 'rankings' and league not in ('cfb', 'cbb')):
+        raise HTTPException(404)
+    return await index()
 
 
 def main():

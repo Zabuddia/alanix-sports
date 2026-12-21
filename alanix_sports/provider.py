@@ -1,5 +1,6 @@
 """ESPN transport and bounded, coalescing in-memory cache."""
 import asyncio
+import re
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
@@ -13,7 +14,7 @@ LEAGUES = {
     'nfl': ('football/nfl', 'NFL', None),
     'nba': ('basketball/nba', 'NBA', None),
 }
-BASE = 'https://site.api.espn.com/apis/site/v2/sports/'
+BASE = 'https://site.api.espn.com/apis/'
 ASSETS = 'https://a.espncdn.com'
 
 
@@ -50,7 +51,7 @@ class Provider:
                     value = (response.content, kind)
                 else:
                     value = response.json()
-                    if not isinstance(value, dict):
+                    if not isinstance(value, dict) or value.get('error') or value.get('status') == 'error':
                         raise ValueError('Unexpected provider response')
                     if '/scoreboard?' in url and not isinstance(value.get('events'), list):
                         raise ValueError('Missing scoreboard events')
@@ -75,20 +76,33 @@ class Provider:
         finally:
             self.pending.pop(url, None)
 
-    async def data(self, league, endpoint, query='', ttl=25):
+    async def data(self, league, endpoint, query='', ttl=25, api='site/v2'):
         path = LEAGUES[league][0]
-        base = BASE.replace('/site/v2/', '/v2/') if endpoint == 'standings' else BASE
-        value, stamp, stale = await self.get(f'{base}{path}/{endpoint}{query}', ttl)
+        value, stamp, stale = await self.get(f'{BASE}{api}/sports/{path}/{endpoint}{query}', ttl)
         return {'data': value, 'updated': datetime.fromtimestamp(stamp, timezone.utc).isoformat(), 'stale': stale}
 
 
 def clean(value):
-    """Strip betting payloads and rewrite trusted logo URLs to local assets."""
+    """Strip betting payloads and rewrite trusted logo and headshot URLs to local assets."""
     if isinstance(value, list):
         return [clean(item) for item in value]
     if isinstance(value, dict):
-        return {key: clean(item) for key, item in value.items()
-                if key.lower() not in {'odds', 'pickcenter', 'againstthespread', 'links', 'videos', 'advertisements', 'article', 'news'}}
-    if isinstance(value, str) and value.startswith(ASSETS + '/i/teamlogos/'):
+        result = {key: clean(item) for key, item in value.items()
+                  if key.lower() not in {'odds', 'pickcenter', 'againstthespread', 'links', 'videos', 'advertisements', 'article', 'news'}}
+        # Injury reports may identify the athlete only through a profile URL.
+        athlete = value.get('athlete')
+        if isinstance(athlete, dict) and not athlete.get('id'):
+            links = athlete.get('links')
+            if isinstance(links, list):
+                for link in links:
+                    if not isinstance(link, dict):
+                        continue
+                    match = re.match(r'https://www\.espn\.com/[^/]+/player/_/id/(\d+)(?:/|$)',
+                                     str(link.get('href', '')))
+                    if match:
+                        result['athlete']['id'] = match[1]
+                        break
+        return result
+    if isinstance(value, str) and value.startswith((ASSETS + '/i/teamlogos/', ASSETS + '/i/headshots/')):
         return '/api/logo' + urlsplit(value).path
     return value

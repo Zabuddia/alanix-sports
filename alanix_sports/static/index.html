@@ -15,22 +15,17 @@
       <a class="brand" href="/"
         ><img src="/static/icon.svg" alt="" />Alanix <strong>Sports</strong></a
       >
-      <nav aria-label="Main navigation">
-        <button data-view="scores">Scores</button
-        ><button data-view="teams">Teams</button
-        ><button data-view="standings">Standings</button
-        ><button data-view="rankings">Rankings</button>
-      </nav>
+      <nav id="leagues" aria-label="Leagues"></nav>
       <select id="theme" aria-label="Color theme">
         <option value="system">System</option>
         <option value="light">Light</option>
         <option value="dark">Dark</option>
       </select>
     </header>
+    <nav id="sections" aria-label="League sections"></nav>
     <main>
       <section id="controls">
-        <div id="leagues" class="tabs" aria-label="Leagues"></div>
-        <div id="dates" class="toolbar">
+        <div id="dates" class="toolbar" hidden>
           <button id="prev" aria-label="Previous date">‹</button
           ><input id="date" type="date" aria-label="Game date" /><button
             id="next"
@@ -40,9 +35,9 @@
           ><button data-day="-1">Yesterday</button
           ><button data-day="0">Today</button
           ><button data-day="1">Tomorrow</button
-          ><label><input type="checkbox" id="week" /> Week</label>
+          ><label id="weekly"><input type="checkbox" id="week" /> Week</label>
         </div>
-        <div id="filters" class="toolbar">
+        <div id="filters" class="toolbar" hidden>
           <select id="filter" aria-label="Game filter">
             <option value="all">All games</option>
             <option value="in">Live</option>
